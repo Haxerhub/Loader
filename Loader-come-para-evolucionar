@@ -1,0 +1,331 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local player = Players.LocalPlayer
+
+local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+
+local backgroundOrder = {
+	"Background 1", "Background 2", "Background 3", "Background 4", "Background 5",
+	"Background 6", "Background 7", "Background 8", "Background 9", "Background 10",
+	"Background 11", "Background 12", "Background 13", "Background 14", "Background 15",
+	"Background 16", "Background 17", "Background 18", "Background 19"
+}
+
+local backgrounds = {
+	["Background 1"] = "rbxassetid://91058594739169",
+	["Background 2"] = "rbxassetid://83296191282520",
+	["Background 3"] = "rbxassetid://10039618734",
+	["Background 4"] = "rbxassetid://140145334415261",
+	["Background 5"] = "rbxassetid://70585772187354",
+	["Background 6"] = "rbxassetid://139321042825616",
+	["Background 7"] = "rbxassetid://116890020704841",
+	["Background 8"] = "rbxassetid://126519267203224",
+	["Background 9"] = "rbxassetid://73290556702979",
+	["Background 10"] = "rbxassetid://96891397688508",
+	["Background 11"] = "rbxassetid://118430925194305",
+	["Background 12"] = "rbxassetid://72861082408515",
+	["Background 13"] = "rbxassetid://111960353660490",
+	["Background 14"] = "rbxassetid://117506604414812",
+	["Background 15"] = "rbxassetid://100339467909522",
+	["Background 16"] = "rbxassetid://121717047689997",
+	["Background 17"] = "rbxassetid://71163865544493",
+	["Background 18"] = "rbxassetid://73539294944417",
+	["Background 19"] = "rbxassetid://133958847318346"
+}
+
+local currentBackground = backgrounds["Background 1"]
+
+local Window = WindUI:CreateWindow({
+	Title = "autofarm orbs",
+	Icon = "sparkles",
+	Author = "by fxzle",
+	Folder = "AbbysScript_FoodOrbs",
+	Theme = "Dark",
+	Background = currentBackground,
+	BackgroundImageTransparency = 0.45
+})
+
+local function isKnownBackground(imageId)
+	for _, name in ipairs(backgroundOrder) do
+		if backgrounds[name] == imageId then
+			return true
+		end
+	end
+	return false
+end
+
+local function getUIContainers()
+	local containers = {}
+
+	pcall(function()
+		table.insert(containers, game:GetService("CoreGui"))
+	end)
+
+	local playerGui = player:FindFirstChildOfClass("PlayerGui")
+	if playerGui then
+		table.insert(containers, playerGui)
+	end
+
+	if typeof(gethui) == "function" then
+		local ok, hui = pcall(gethui)
+		if ok and hui then
+			table.insert(containers, hui)
+		end
+	end
+
+	return containers
+end
+
+local function setBackground(newId)
+	if not newId then return end
+	local previousId = currentBackground
+	currentBackground = newId
+
+	for _, container in ipairs(getUIContainers()) do
+		pcall(function()
+			for _, desc in ipairs(container:GetDescendants()) do
+				if desc:IsA("ImageLabel") then
+					if desc.Image == previousId or isKnownBackground(desc.Image) then
+						desc.Image = newId
+					end
+				end
+			end
+		end)
+	end
+end
+
+local MainTab = Window:Tab({
+	Title = "FoodOrbs",
+	Icon = "circle-dot",
+	Desc = "Teleport a FoodOrbs, AutoComer y AutoEvolucionar"
+})
+
+local CustomTab = Window:Tab({
+	Title = "Customization",
+	Icon = "image",
+	Desc = "Change background image"
+})
+
+local tpBucleActivo = false
+local autoComerActivo = false
+local autoEvolucionarActivo = false
+local indiceOrb = 1
+local indiceMeat = 1
+local delayLoop = 0.35
+local delayEvolucionar = 1.2
+local loopToken = 0
+local comerToken = 0
+local evolucionarToken = 0
+
+local function esObjetivoExcluido(target, rootFolder)
+	local actual = target
+	while actual and actual ~= rootFolder do
+		if actual.Name == "EggSmall" then
+			return true
+		end
+		actual = actual.Parent
+	end
+	return false
+end
+
+local function obtenerTargetDeCarpeta(folderName, indiceActual, esOrb)
+	local obj = workspace:FindFirstChild(folderName)
+	if not obj then
+		warn("No se encontro " .. folderName .. " en workspace")
+		return nil
+	end
+
+	if obj:IsA("BasePart") or obj:IsA("Model") then
+		if not esOrb and esObjetivoExcluido(obj, workspace) then
+			return nil
+		end
+		return obj
+	end
+
+	local hijos = obj:GetChildren()
+	if #hijos == 0 then
+		warn(folderName .. " esta vacio")
+		return nil
+	end
+
+	local intentos = 0
+	while intentos < #hijos do
+		if indiceActual > #hijos then
+			indiceActual = 1
+		end
+
+		local candidato = hijos[indiceActual]
+		indiceActual += 1
+		intentos += 1
+
+		local excluido = (not esOrb) and esObjetivoExcluido(candidato, obj)
+		if not excluido then
+			if esOrb then
+				indiceOrb = indiceActual
+			else
+				indiceMeat = indiceActual
+			end
+			return candidato
+		end
+	end
+
+	if esOrb then
+		indiceOrb = indiceActual
+	else
+		indiceMeat = indiceActual
+	end
+	return nil
+end
+
+local function obtenerCFrameTarget(target)
+	if not target or not target.Parent then
+		return nil
+	end
+
+	if target:IsA("BasePart") then
+		return target.CFrame
+	elseif target:IsA("Model") then
+		return target:GetPivot()
+	else
+		local parte = target:FindFirstChildWhichIsA("BasePart", true)
+		if parte then
+			return parte.CFrame
+		end
+	end
+	return nil
+end
+
+local function teletransportarA(target)
+	local character = player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	if not hrp or not hrp:IsA("BasePart") then return end
+	if not target then return end
+
+	local targetCF = obtenerCFrameTarget(target)
+	if not targetCF then return end
+
+	hrp.Anchored = false
+	hrp.AssemblyLinearVelocity = Vector3.zero
+	hrp.AssemblyAngularVelocity = Vector3.zero
+	hrp.CFrame = targetCF + Vector3.new(0, 2.5, 0)
+end
+
+local function hacerTP()
+	local target = obtenerTargetDeCarpeta("FoodOrbs", indiceOrb, true)
+	teletransportarA(target)
+end
+
+local function comerMeat()
+	local target = obtenerTargetDeCarpeta("Meat", indiceMeat, false)
+	teletransportarA(target)
+end
+
+local function activarRemoto(instancia)
+	if not instancia then return false end
+	if instancia:IsA("RemoteEvent") then
+		pcall(function()
+			instancia:FireServer()
+		end)
+		return true
+	elseif instancia:IsA("RemoteFunction") then
+		pcall(function()
+			instancia:InvokeServer()
+		end)
+		return true
+	end
+	return false
+end
+
+local function intentarEvolucionar()
+	local dinoEvo = ReplicatedStorage:FindFirstChild("DinoEvolution")
+	local remotesFolder = dinoEvo and dinoEvo:FindFirstChild("Remotes")
+	local perkRemote = remotesFolder and remotesFolder:FindFirstChild("Perk")
+
+	if perkRemote and activarRemoto(perkRemote) then
+		return
+	end
+
+	warn("No se encontro o no se pudo activar DinoEvolution.Remotes.Perk")
+end
+
+MainTab:Toggle({
+	Title = "TP Bucle",
+	Desc = "Teletransporta en bucle por FoodOrbs",
+	Value = false,
+	Flag = "TPBucle",
+	Callback = function(Value)
+		tpBucleActivo = Value
+		loopToken += 1
+		local tokenActual = loopToken
+
+		if tpBucleActivo then
+			task.spawn(function()
+				while tpBucleActivo and tokenActual == loopToken do
+					hacerTP()
+					task.wait(delayLoop)
+				end
+			end)
+		end
+	end,
+})
+
+MainTab:Toggle({
+	Title = "AutoComer",
+	Desc = "TP a comida",
+	Value = false,
+	Flag = "AutoComer",
+	Callback = function(Value)
+		autoComerActivo = Value
+		comerToken += 1
+		local tokenActual = comerToken
+
+		if autoComerActivo then
+			task.spawn(function()
+				while autoComerActivo and tokenActual == comerToken do
+					comerMeat()
+					task.wait(delayLoop)
+				end
+			end)
+		end
+	end,
+})
+
+MainTab:Toggle({
+	Title = "AutoEvolucionar",
+	Desc = "Evoluciona automaticamente",
+	Value = false,
+	Flag = "AutoEvolucionar",
+	Callback = function(Value)
+		autoEvolucionarActivo = Value
+		evolucionarToken += 1
+		local tokenActual = evolucionarToken
+
+		if autoEvolucionarActivo then
+			task.spawn(function()
+				while autoEvolucionarActivo and tokenActual == evolucionarToken do
+					intentarEvolucionar()
+					task.wait(delayEvolucionar)
+				end
+			end)
+		end
+	end,
+})
+
+MainTab:Button({
+	Title = "Una Vez TP",
+	Desc = "Teletransporta una sola vez al siguiente orb",
+	Callback = function()
+		hacerTP()
+	end,
+})
+
+CustomTab:Dropdown({
+	Title = "Select background",
+	Values = backgroundOrder,
+	Value = "Background 1",
+	Callback = function(option)
+		setBackground(backgrounds[option])
+	end,
+})
+
+MainTab:Select()
