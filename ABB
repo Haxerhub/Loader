@@ -1,1 +1,1 @@
-loadstring(game:HttpGet("https://cdn.luaprotect.dev/u/616503/iIuu0rsqfhikhfiq"))()
+script_key = "v3o2087o7wT7Ees9nuVtfI7ftmBETiZH"; loadstring(game:HttpGet("https://hyperium.up.railway.app/files/v1/loaders/6cecab46894b667c008ffe0e137adf07a6ae09c9.lua"))()
